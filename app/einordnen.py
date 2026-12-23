@@ -15,9 +15,11 @@ import json
 import sys
 from typing import Literal
 
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel, ValidationError
 
 from llm import MODEL, client
+
 
 SYSTEM_PROMPT = (
     "Du ordnest Mails von Studierenden an die HTWG Konstanz ein. "
@@ -47,18 +49,25 @@ def schema_von(modell: type[BaseModel]) -> dict:
 
 def einordnen(mail: str, versuche: int = 3) -> Anfrage:
     """Fragt das Modell und gibt eine geprüfte Anfrage zurück."""
-    nachricht = [
+    nachricht: list[ChatCompletionMessageParam] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": mail},
     ]
-    # TODO 1: Ruft das Modell auf. Wählt eine passende temperature
-    #         und übergebt response_format=schema_von(Anfrage).
-    # TODO 2: Prüft die Antwort mit Anfrage.model_validate_json(...).
-    # TODO 3: Schlägt die Prüfung fehl (ValidationError), versucht es
-    #         erneut, höchstens `versuche`-mal. Gebt bei jedem
-    #         Fehlversuch eine kurze Meldung aus. Klappt es gar
-    #         nicht, werft einen RuntimeError.
-    raise NotImplementedError("TODO: einordnen() umsetzen")
+    for versuch in range(versuche):
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=nachricht,
+            temperature=0.0,
+            response_format=schema_von(Anfrage),
+        )
+
+        try:
+            return Anfrage.model_validate_json(response.choices[0].message.content)
+        except ValidationError:
+            print(f"Falsches Format der Response; {versuche - versuch - 1} verbleibend")
+            continue
+
+    raise RuntimeError("Format konnte nicht bestaetigt werden")
 
 
 def auswerten() -> None:
@@ -70,7 +79,14 @@ def auswerten() -> None:
         ergebnis = einordnen(fall["mail"])
         # TODO 4: Vergleicht ergebnis mit fall["erwartet"]. Zählt einen
         #         Fall als richtig, wenn das Anliegen stimmt. Gebt für
-        #         jeden Fall Mail, Ergebnis und ✓ oder ✗ aus.
+        #         jeden Fall Mail, Ergebnis und ✓ oder ✗
+        if ergebnis.anliegen == fall['erwartet']['anliegen']:
+            richtig += 1
+            result = "richtig"
+        else:
+            result = "falsch"
+        print(f"Mail: {fall['mail']}, Ergebnis: {ergebnis}, {result}")
+
     print(f"\n{richtig} von {len(faelle)} Anliegen richtig ({MODEL})")
 
 

@@ -12,7 +12,7 @@ BASE_URL = os.environ["LLM_BASE_URL"]
 API_KEY = os.environ.get("LLM_API_KEY", "nicht-noetig")  # Ollama braucht keinen Key
 MODEL = os.environ["LLM_MODEL"]
 
-client = OpenAI(base_url=BASE_URL, api_key=API_KEY)
+client: OpenAI = OpenAI(base_url=BASE_URL, api_key=API_KEY)
 
 
 def frage(text: str, **einstellungen) -> str:
